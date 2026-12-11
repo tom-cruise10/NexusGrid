@@ -16,7 +16,7 @@ on:
         description: Qualified Nexus Chrome AMD64 image pinned with @sha256 (required for browsers)
         type: string
       browser_inputs_release:
-        description: GitHub release tag containing browser-inputs-linux-amd64.tar.gz (required for browsers)
+        description: GitHub release tag containing custom browser inputs (optional)
         type: string
 
 permissions:
@@ -63,10 +63,13 @@ jobs:
           fi
           if [[ "$COMPONENTS" != grid ]]; then
             [[ "$CHROME_IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+/chrome@sha256:[a-f0-9]{64}$ ]]
-            [[ -n "$INPUTS_RELEASE" ]] || { echo 'Browser input release is required' >&2; exit 1; }
-            gh release download --repo "$REPOSITORY" --pattern browser-inputs-linux-amd64.tar.gz \
-              --dir "$RUNNER_TEMP" -- "$INPUTS_RELEASE"
-            python3 packaging/unpack-browser-inputs.py "$RUNNER_TEMP/browser-inputs-linux-amd64.tar.gz" packaging/browser-inputs
+            if [[ -n "$INPUTS_RELEASE" ]]; then
+              gh release download --repo "$REPOSITORY" --pattern browser-inputs-linux-amd64.tar.gz \
+                --dir "$RUNNER_TEMP" -- "$INPUTS_RELEASE"
+              python3 packaging/unpack-browser-inputs.py "$RUNNER_TEMP/browser-inputs-linux-amd64.tar.gz" packaging/browser-inputs
+            else
+              python3 packaging/download-browser-inputs.py packaging/browser-inputs
+            fi
             docker pull "$CHROME_IMAGE"
             docker buildx build --load -f packaging/Dockerfile.browsers \
               --build-context chrome=docker-image://"$CHROME_IMAGE" \

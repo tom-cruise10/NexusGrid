@@ -1,6 +1,6 @@
 services:
   nexus:
-    image: ${NEXUS_GRID_IMAGE:?Set the combined grid image digest}
+    image: ${NEXUS_GRID_IMAGE:-ghcr.io/tom-cruise10/nexusgrid/grid:latest}
     init: true
     restart: unless-stopped
     stop_grace_period: 6m
