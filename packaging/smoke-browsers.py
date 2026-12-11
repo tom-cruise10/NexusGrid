@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 import time
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 image = sys.argv[1]
@@ -49,18 +50,21 @@ for engine, name in (("chrome", "chrome"), ("firefox", "firefox"), ("edge", "Mic
             raise RuntimeError(f"{engine} session creation failed: {created}")
         session = base + "/session/" + session_id
         try:
+            fixture_title = "Nexus bundle smoke test"
+            html = f"<title>{fixture_title}</title>"
             if engine == "opera":
-                user_agent = request(
-                    session + "/execute/sync", host, "POST",
-                    {"script": "return navigator.userAgent", "args": []},
-                )
-                assert " OPR/" in user_agent, user_agent
+                html += "<script>document.title += navigator.userAgent.match(/ OPR\\/([0-9.]+)/)?.[1] || ''</script>"
             else:
                 assert actual["browserName"].lower() == name.lower()
-            request(session + "/url", host, "POST", {"url": "data:text/html,<title>Nexus bundle smoke test</title>"})
-            assert request(session + "/title", host) == "Nexus bundle smoke test"
-            version = actual.get("browserVersion", actual.get("version"))
-            assert version
+            request(session + "/url", host, "POST", {"url": "data:text/html," + quote(html)})
+            title = request(session + "/title", host)
+            if engine == "opera":
+                version = title.removeprefix(fixture_title)
+                assert title.startswith(fixture_title) and version, title
+            else:
+                assert title == fixture_title
+                version = actual.get("browserVersion", actual.get("version"))
+                assert version
             print(f"{engine}: {version} passed", flush=True)
         finally:
             request(session, host, "DELETE")
