@@ -40,7 +40,6 @@ def zip_binary(data, suffix):
 packages = (
     ("firefox.deb", "https://packages.mozilla.org/apt", "dists/mozilla/main/binary-amd64/Packages", "firefox", "162.0~build1"),
     ("edge.deb", "https://packages.microsoft.com/repos/edge", "dists/stable/main/binary-amd64/Packages.gz", "microsoft-edge-stable", "159.0.4402.55-1"),
-    ("opera.deb", "https://deb.opera.com/opera-stable", "dists/stable/non-free/binary-amd64/Packages.gz", "opera-stable", "142.0.6098.32"),
 )
 for filename, base, index, name, version in packages:
     print(f"Fetching {name} {version}", flush=True)
@@ -52,9 +51,6 @@ with tarfile.open(fileobj=io.BytesIO(gecko), mode="r:gz") as archive:
     (target / "geckodriver").write_bytes(archive.extractfile("geckodriver").read())
 edge = download("https://msedgedriver.microsoft.com/159.0.4402.55/edgedriver_linux64.zip")
 (target / "msedgedriver").write_bytes(zip_binary(edge, "msedgedriver"))
-opera = verify(download("https://github.com/operasoftware/operachromiumdriver/releases/download/v.159.0.8154.34/operadriver_linux64.zip"),
-               "73b878b85f9a67bf21bcb914b8bce3aceb50157d195ed1607ec4770365bf1001")
-(target / "operadriver").write_bytes(zip_binary(opera, "operadriver"))
 (target / "SHA256SUMS").write_text("".join(
     f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in sorted(target.iterdir())
 ))

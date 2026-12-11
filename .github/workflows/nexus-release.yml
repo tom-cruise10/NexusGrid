@@ -106,7 +106,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build, test, and publish the four-browser AMD64 bundle
+      - name: Build, test, and publish the three-browser AMD64 bundle
         run: |
           set -euo pipefail
           [[ "$RELEASE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9][A-Za-z0-9.-]*)?$ ]]

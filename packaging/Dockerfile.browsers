@@ -3,8 +3,8 @@ USER root
 RUN --mount=type=bind,source=packaging/browser-inputs,target=/tmp/browser-inputs,ro \
     cd /tmp/browser-inputs && sha256sum -c SHA256SUMS && \
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      ./firefox.deb ./edge.deb ./opera.deb && \
-    install -m 0755 geckodriver msedgedriver operadriver /usr/local/bin/ && \
+      ./firefox.deb ./edge.deb && \
+    install -m 0755 geckodriver msedgedriver /usr/local/bin/ && \
     rm -rf /var/lib/apt/lists/*
 COPY --chmod=0755 packaging/browser-entrypoint.sh /usr/local/bin/nexus-browser
 USER browser

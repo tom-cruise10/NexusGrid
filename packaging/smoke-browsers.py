@@ -4,12 +4,11 @@ import subprocess
 import sys
 import time
 from urllib.error import HTTPError
-from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 image = sys.argv[1]
 
-def request(url, host, method="GET", payload=None, *, envelope=False):
+def request(url, host, method="GET", payload=None):
     body = json.dumps(payload).encode() if payload is not None else None
     req = Request(url, data=body, method=method, headers={"Content-Type": "application/json", "Host": host})
     try:
@@ -20,9 +19,9 @@ def request(url, host, method="GET", payload=None, *, envelope=False):
     value = result["value"]
     if result.get("status", 0) != 0 or (isinstance(value, dict) and "error" in value):
         raise RuntimeError(f"{method} {url} failed: {result}")
-    return result if envelope else value
+    return value
 
-for engine, name in (("chrome", "chrome"), ("firefox", "firefox"), ("edge", "MicrosoftEdge"), ("opera", "opera")):
+for engine, name in (("chrome", "chrome"), ("firefox", "firefox"), ("edge", "MicrosoftEdge")):
     result = subprocess.run(["docker", "run", "--rm", "-d", "--cap-add", "SYS_ADMIN", "--shm-size", "256m",
                              "-p", "127.0.0.1::4444", "-e", f"NEXUS_BROWSER={engine}", image],
                             check=True, capture_output=True, text=True)
@@ -43,34 +42,15 @@ for engine, name in (("chrome", "chrome"), ("firefox", "firefox"), ("edge", "Mic
             time.sleep(1)
         else:
             raise RuntimeError(f"{engine} driver did not become ready")
-        capabilities = {"browserName": name}
-        payload = {"capabilities": {"alwaysMatch": capabilities}}
-        if engine == "opera":
-            capabilities["browserName"] = "chrome"
-            capabilities["goog:chromeOptions"] = {"binary": "/usr/bin/opera", "w3c": True}
-        created = request(base + "/session", host, "POST", payload, envelope=True)
-        value = created["value"]
-        session_id = created.get("sessionId") or value.get("sessionId")
-        actual = value.get("capabilities", value)
-        if not session_id or not actual:
-            raise RuntimeError(f"{engine} session creation failed: {created}")
-        session = base + "/session/" + session_id
+        payload = {"capabilities": {"alwaysMatch": {"browserName": name}}}
+        created = request(base + "/session", host, "POST", payload)
+        session = base + "/session/" + created["sessionId"]
         try:
-            fixture_title = "Nexus bundle smoke test"
-            html = f"<title>{fixture_title}</title>"
-            if engine == "opera":
-                html += "<script>document.title += navigator.userAgent.match(/ OPR\\/([0-9.]+)/)?.[1] || ''</script>"
-            else:
-                assert actual["browserName"].lower() == name.lower()
-            request(session + "/url", host, "POST", {"url": "data:text/html," + quote(html)})
-            title = request(session + "/title", host)
-            if engine == "opera":
-                version = title.removeprefix(fixture_title)
-                assert title.startswith(fixture_title) and version, title
-            else:
-                assert title == fixture_title
-                version = actual.get("browserVersion", actual.get("version"))
-                assert version
+            actual = created["capabilities"]
+            assert actual["browserName"].lower() == name.lower()
+            request(session + "/url", host, "POST", {"url": "data:text/html,<title>Nexus bundle smoke test</title>"})
+            assert request(session + "/title", host) == "Nexus bundle smoke test"
+            version = actual["browserVersion"]
             print(f"{engine}: {version} passed", flush=True)
         finally:
             request(session, host, "DELETE")
