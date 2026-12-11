@@ -43,17 +43,20 @@ for engine, name in (("chrome", "chrome"), ("firefox", "firefox"), ("edge", "Mic
             }
         created = request(base + "/session", host, "POST", payload, envelope=True)
         value = created["value"]
-        if created.get("sessionId"):
-            session_id = created["sessionId"]
-            actual = value
-        else:
-            session_id = value.get("sessionId")
-            actual = value.get("capabilities")
+        session_id = created.get("sessionId") or value.get("sessionId")
+        actual = value.get("capabilities", value)
         if not session_id or not actual:
             raise RuntimeError(f"{engine} session creation failed: {created}")
         session = base + "/session/" + session_id
         try:
-            assert actual["browserName"].lower() == name.lower()
+            if engine == "opera":
+                user_agent = request(
+                    session + "/execute/sync", host, "POST",
+                    {"script": "return navigator.userAgent", "args": []},
+                )
+                assert " OPR/" in user_agent, user_agent
+            else:
+                assert actual["browserName"].lower() == name.lower()
             request(session + "/url", host, "POST", {"url": "data:text/html,<title>Nexus bundle smoke test</title>"})
             assert request(session + "/title", host) == "Nexus bundle smoke test"
             version = actual.get("browserVersion", actual.get("version"))
