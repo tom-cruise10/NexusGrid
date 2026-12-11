@@ -14,4 +14,4 @@ COPY --from=dependencies /app/node_modules ./node_modules
 USER node
 EXPOSE 8932
 ENTRYPOINT ["node", "node_modules/@ejazullah/browser-mcp/cli.js"]
-CMD ["--port", "8932", "--host", "0.0.0.0", "--compact-snapshot", "--max-response-chars", "7000", "--tools", "navigate,navigate_back,snapshot,click,type,select_option,press_key,wait_for,handle_dialog,fusion_fields,connect_cdp,disconnect_cdp"]
+CMD ["--port", "8932", "--host", "0.0.0.0", "--max-response-chars", "7000", "--no-auth"]
