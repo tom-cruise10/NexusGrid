@@ -2,14 +2,14 @@
 
 The GitHub repository contains the grid server, UI, browser image sources, configuration manager, and browser MCP gateway. Keep their source directories as ordinary directories in the GitHub repository so GitHub Actions can use them as build contexts. Preserve upstream license and attribution files. Keep local database files, credentials, and checked-out browser packages out of Git.
 
-The release workflow publishes two Linux AMD64 images. Each tested release receives its versioned tag and a `latest` alias. Use the `components` input to publish one image independently:
+The release workflow publishes two Linux images. Each tested release receives its versioned tag and a `latest` alias. Use the `components` input to publish one image independently:
 
 | Image | Contents |
 | --- | --- |
 | `ghcr.io/<owner>/<repo>/grid:<release>` | Nexus Grid core and UI. The core listens on loopback inside the container, and only the UI gateway is exposed. |
 | `ghcr.io/<owner>/<repo>/browsers:<release>` | Chrome, Firefox, Microsoft Edge, and Opera with their drivers. The grid selects one browser per container using its server-side `NEXUS_BROWSER` setting. |
 
-**Publish Nexus Chrome image** checks Google Chrome for Testing for new versions and updates `chrome:latest` on Stable runs without an exact version override. Use a tested Chrome image digest from that workflow as `chrome_image` when running **Build Nexus Grid release images**. By default the workflow downloads pinned Firefox, Edge, Opera, and their drivers from vendor sources. To override those inputs, supply a release asset named `browser-inputs-linux-amd64.tar.gz` containing the exact AMD64 files below at the archive root:
+**Publish Nexus Chrome image** checks Google Chrome for Testing for new versions and updates `chrome:latest` on Stable runs without an exact version override. Use a tested AMD64 Chrome image digest from that workflow as `chrome_image` when running **Build Nexus Grid release images**. By default the workflow downloads pinned Firefox, Edge, Opera, and their drivers from vendor sources. To override those inputs, supply a release asset named `browser-inputs-linux-amd64.tar.gz` containing the exact AMD64 files below at the archive root:
 
 - `firefox.deb` from Mozilla, `edge.deb`, and `opera.deb`.
 - Matching executables `geckodriver`, `msedgedriver`, and `operadriver`.
