@@ -1,0 +1,12 @@
+{
+  "chrome": {
+    "default": "stable",
+    "versions": {
+      "stable": {
+        "image": "ghcr.io/tom-cruise10/nexusgrid/chrome:latest",
+        "port": "4444",
+        "path": "/"
+      }
+    }
+  }
+}

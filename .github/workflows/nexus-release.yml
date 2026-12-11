@@ -28,14 +28,75 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
-    if: github.ref_name == github.event.repository.default_branch
+  grid:
+    if: github.ref_name == github.event.repository.default_branch && inputs.components != 'browsers'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      ARCH: ${{ matrix.arch }}
+      REPOSITORY: ${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_ACTOR: ${{ github.actor }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build, test, and push the platform image
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9][A-Za-z0-9.-]*)?$ ]]
+          registry=ghcr.io/${REPOSITORY,,}
+          image="$registry/grid:$RELEASE_TAG-$GITHUB_RUN_ID-$ARCH"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+          if docker manifest inspect "$registry/grid:$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Image tag already exists: $registry/grid:$RELEASE_TAG" >&2
+            exit 1
+          fi
+          docker build -f grid/Dockerfile.nexus -t nexus-grid/core:local grid
+          docker build -f ui/Dockerfile.nexus -t nexus-grid/ui:local ui
+          docker buildx build --load -f packaging/Dockerfile.grid \
+            --build-context grid=docker-image://nexus-grid/core:local \
+            --build-context ui=docker-image://nexus-grid/ui:local \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$REPOSITORY" \
+            -t "$image" .
+          bash packaging/smoke-grid.sh "$image"
+          docker push "$image"
+
+  publish-grid:
+    needs: grid
+    runs-on: ubuntu-24.04
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      REPOSITORY: ${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_ACTOR: ${{ github.actor }}
+    steps:
+      - name: Publish the tested AMD64 and ARM64 images under shared tags
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${REPOSITORY,,}/grid"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+          docker buildx imagetools create --tag "$image:$RELEASE_TAG" --tag "$image:latest" \
+            "$image:$RELEASE_TAG-$GITHUB_RUN_ID-amd64" "$image:$RELEASE_TAG-$GITHUB_RUN_ID-arm64"
+          docker buildx imagetools inspect "$image:$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
+
+  browsers:
+    if: github.ref_name == github.event.repository.default_branch && inputs.components != 'grid'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
       RELEASE_TAG: ${{ inputs.tag }}
       CHROME_IMAGE: ${{ inputs.chrome_image }}
-      COMPONENTS: ${{ inputs.components }}
       INPUTS_RELEASE: ${{ inputs.browser_inputs_release }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPOSITORY: ${{ github.repository }}
@@ -45,69 +106,32 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Prepare inputs and build both images
+      - name: Build, test, and publish the four-browser AMD64 bundle
         run: |
           set -euo pipefail
           [[ "$RELEASE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9][A-Za-z0-9.-]*)?$ ]]
-          case "$COMPONENTS" in all|grid|browsers) ;; *) exit 1 ;; esac
+          [[ "$CHROME_IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+/chrome@sha256:[a-f0-9]{64}$ ]]
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
           registry=ghcr.io/${REPOSITORY,,}
-          if [[ "$COMPONENTS" != browsers ]]; then
-            docker build -f grid/Dockerfile.nexus -t nexus-grid/core:local grid
-            docker build -f ui/Dockerfile.nexus -t nexus-grid/ui:local ui
-            docker buildx build --load -f packaging/Dockerfile.grid \
-              --build-context grid=docker-image://nexus-grid/core:local \
-              --build-context ui=docker-image://nexus-grid/ui:local \
-              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$REPOSITORY" \
-              -t "$registry/grid:$RELEASE_TAG" .
+          image="$registry/browsers:$RELEASE_TAG"
+          if docker manifest inspect "$image" >/dev/null 2>&1; then
+            echo "Image tag already exists: $image" >&2
+            exit 1
           fi
-          if [[ "$COMPONENTS" != grid ]]; then
-            [[ "$CHROME_IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+/chrome@sha256:[a-f0-9]{64}$ ]]
-            if [[ -n "$INPUTS_RELEASE" ]]; then
-              gh release download --repo "$REPOSITORY" --pattern browser-inputs-linux-amd64.tar.gz \
-                --dir "$RUNNER_TEMP" -- "$INPUTS_RELEASE"
-              python3 packaging/unpack-browser-inputs.py "$RUNNER_TEMP/browser-inputs-linux-amd64.tar.gz" packaging/browser-inputs
-            else
-              python3 packaging/download-browser-inputs.py packaging/browser-inputs
-            fi
-            docker pull "$CHROME_IMAGE"
-            docker buildx build --load -f packaging/Dockerfile.browsers \
-              --build-context chrome=docker-image://"$CHROME_IMAGE" \
-              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$REPOSITORY" \
-              -t "$registry/browsers:$RELEASE_TAG" .
+          if [[ -n "$INPUTS_RELEASE" ]]; then
+            gh release download --repo "$REPOSITORY" --pattern browser-inputs-linux-amd64.tar.gz \
+              --dir "$RUNNER_TEMP" -- "$INPUTS_RELEASE"
+            python3 packaging/unpack-browser-inputs.py "$RUNNER_TEMP/browser-inputs-linux-amd64.tar.gz" packaging/browser-inputs
+          else
+            python3 packaging/download-browser-inputs.py packaging/browser-inputs
           fi
-
-      - name: Verify combined grid and all four browsers
-        run: |
-          set -euo pipefail
-          registry=ghcr.io/${REPOSITORY,,}
-          if [[ "$COMPONENTS" != browsers ]]; then bash packaging/smoke-grid.sh "$registry/grid:$RELEASE_TAG"; fi
-          if [[ "$COMPONENTS" != grid ]]; then python3 packaging/smoke-browsers.py "$registry/browsers:$RELEASE_TAG"; fi
-
-      - name: Publish tested images
-        run: |
-          set -euo pipefail
-          registry=ghcr.io/${REPOSITORY,,}
-          case "$COMPONENTS" in
-            all) packages=(grid browsers) ;;
-            grid|browsers) packages=("$COMPONENTS") ;;
-            *) exit 1 ;;
-          esac
-          for package in "${packages[@]}"; do
-            image="$registry/$package:$RELEASE_TAG"
-            if docker manifest inspect "$image" >/dev/null 2>&1; then
-              echo "Image tag already exists: $image" >&2
-              exit 1
-            fi
-          done
-          for package in "${packages[@]}"; do
-            image="$registry/$package:$RELEASE_TAG"
-            docker push "$image"
-            printf -- '- `%s`\n' "$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')" >> "$GITHUB_STEP_SUMMARY"
-          done
-          for package in "${packages[@]}"; do
-            image="$registry/$package:$RELEASE_TAG"
-            digest=$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')
-            docker buildx imagetools create --prefer-index=false --tag "$registry/$package:latest" "$digest"
-            printf -- '- Alias `%s`\n' "$registry/$package:latest" >> "$GITHUB_STEP_SUMMARY"
-          done
+          docker pull --platform linux/amd64 "$CHROME_IMAGE"
+          docker buildx build --load -f packaging/Dockerfile.browsers \
+            --build-context chrome=docker-image://"$CHROME_IMAGE" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$REPOSITORY" \
+            -t "$image" .
+          python3 packaging/smoke-browsers.py "$image"
+          docker push "$image"
+          digest=$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')
+          docker buildx imagetools create --prefer-index=false --tag "$registry/browsers:latest" "$digest"
+          printf 'Published `%s` and `%s`\n' "$digest" "$registry/browsers:latest" >> "$GITHUB_STEP_SUMMARY"

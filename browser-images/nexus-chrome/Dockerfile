@@ -6,9 +6,12 @@ RUN cd devtools && go mod download && CGO_ENABLED=0 go build -trimpath -o /devto
     CGO_ENABLED=0 go build -trimpath -o /xseld /src/xseld/main.go
 
 FROM ubuntu:24.04 AS browser
+ARG CFT_PLATFORM=linux64
 RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
-COPY nexus-chrome/.downloads/chrome-linux64.zip nexus-chrome/.downloads/chromedriver-linux64.zip /tmp/
-RUN unzip -q /tmp/chrome-linux64.zip -d /opt && unzip -q /tmp/chromedriver-linux64.zip -d /opt
+COPY nexus-chrome/.downloads/chrome.zip nexus-chrome/.downloads/chromedriver.zip /tmp/
+RUN unzip -q /tmp/chrome.zip -d /opt && unzip -q /tmp/chromedriver.zip -d /opt && \
+    mv "/opt/chrome-$CFT_PLATFORM" /opt/chrome && \
+    mv "/opt/chromedriver-$CFT_PLATFORM" /opt/chromedriver
 
 FROM ubuntu:24.04
 ARG CHROME_VERSION
@@ -24,7 +27,7 @@ COPY --from=helpers /devtools /xseld /usr/local/bin/
 COPY --chmod=0755 nexus-chrome/google-chrome /usr/bin/google-chrome
 COPY --chmod=0755 nexus-chrome/start-chrome /usr/local/bin/start-chrome
 RUN test "$(/usr/bin/google-chrome --version | awk '{print $NF}')" = "$CHROME_VERSION" && \
-    test "$(/opt/chromedriver-linux64/chromedriver --version | awk '{print $2}')" = "$CHROME_VERSION"
+    test "$(/opt/chromedriver/chromedriver --version | awk '{print $2}')" = "$CHROME_VERSION"
 USER browser
 EXPOSE 4444 5900 7070 9090
 ENTRYPOINT ["/usr/local/bin/start-chrome"]

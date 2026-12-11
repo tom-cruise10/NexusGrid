@@ -33,7 +33,7 @@ if [ "${ENABLE_VNC:-false}" = true ] || [ "${NEXUS_FORCE_DISPLAY:-false}" = true
   fi
 fi
 if [ "$#" -eq 0 ]; then
-  set -- /opt/chromedriver-linux64/chromedriver --port=4444 --allowed-ips=
+  set -- /opt/chromedriver/chromedriver --port=4444 --allowed-ips=
 fi
 /usr/local/bin/devtools &
 exec "$@"

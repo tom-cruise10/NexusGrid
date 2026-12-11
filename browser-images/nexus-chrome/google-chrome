@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-chrome=/opt/chrome-linux64/chrome
+chrome=/opt/chrome/chrome
 if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
   for arg in "$@"; do
     case "$arg" in

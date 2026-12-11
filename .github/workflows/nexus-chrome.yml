@@ -27,9 +27,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
     if: github.ref_name == github.event.repository.default_branch
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+            platform: linux64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            platform: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    outputs:
+      version: ${{ steps.release.outputs.version }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,6 +56,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_ACTOR: ${{ github.actor }}
           REPOSITORY: ${{ github.repository }}
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           feed=https://googlechromelabs.github.io/chrome-for-testing
@@ -55,9 +69,9 @@ jobs:
           fi
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 60 \
             "$metadata_url" -o "$RUNNER_TEMP/chrome-metadata.json"
-          resolved=$(python3 nexus-chrome/metadata.py "$CHANNEL" "$REQUESTED" < "$RUNNER_TEMP/chrome-metadata.json")
+          resolved=$(python3 nexus-chrome/metadata.py "$CHANNEL" "$REQUESTED" "$PLATFORM" < "$RUNNER_TEMP/chrome-metadata.json")
           mapfile -t release <<< "$resolved"
-          image="ghcr.io/${REPOSITORY,,}/chrome:${release[0]}"
+          image="ghcr.io/${REPOSITORY,,}/chrome:${release[0]}-$ARCH"
           {
             printf 'version=%s\nimage=%s\n' "${release[0]}" "$image"
             printf 'chrome_url=%s\ndriver_url=%s\n' "${release[1]}" "${release[2]}"
@@ -81,16 +95,18 @@ jobs:
           IMAGE: ${{ steps.release.outputs.image }}
           CHROME_URL: ${{ steps.release.outputs.chrome_url }}
           DRIVER_URL: ${{ steps.release.outputs.driver_url }}
+          ARCH: ${{ matrix.arch }}
+          PLATFORM: ${{ matrix.platform }}
           REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           set -euo pipefail
           mkdir -p nexus-chrome/.downloads
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 180 \
-            "$CHROME_URL" -o nexus-chrome/.downloads/chrome-linux64.zip
+            "$CHROME_URL" -o nexus-chrome/.downloads/chrome.zip
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 180 \
-            "$DRIVER_URL" -o nexus-chrome/.downloads/chromedriver-linux64.zip
-          docker build --pull --platform linux/amd64 -f nexus-chrome/Dockerfile \
-            --build-arg "CHROME_VERSION=$VERSION" --label "org.opencontainers.image.source=$REPOSITORY_URL" \
+            "$DRIVER_URL" -o nexus-chrome/.downloads/chromedriver.zip
+          docker build --pull --platform "linux/$ARCH" -f nexus-chrome/Dockerfile \
+            --build-arg "CFT_PLATFORM=$PLATFORM" --build-arg "CHROME_VERSION=$VERSION" --label "org.opencontainers.image.source=$REPOSITORY_URL" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE" .
 
       - name: Test headless and VNC sessions
@@ -110,11 +126,23 @@ jobs:
           digest=$(docker image inspect "$IMAGE" --format '{{index .RepoDigests 0}}')
           printf 'Published `%s`\n\nDigest `%s`\n' "$IMAGE" "$digest" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Update the Stable latest tag
-        if: (inputs.channel == 'Stable' || github.event_name == 'schedule') && !inputs.version
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Publish the tested AMD64 and ARM64 images under shared tags
+        working-directory: .
         env:
-          IMAGE: ${{ steps.release.outputs.image }}
+          VERSION: ${{ needs.build.outputs.version }}
+          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
+          UPDATE_LATEST: ${{ (inputs.channel == 'Stable' || github.event_name == 'schedule') && !inputs.version }}
         run: |
           set -euo pipefail
-          docker buildx imagetools create --prefer-index=false --tag "${IMAGE%:*}:latest" "$IMAGE"
-          printf 'Published Stable alias `%s`\n' "${IMAGE%:*}:latest" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+          image="ghcr.io/${REPOSITORY,,}/chrome"
+          tags=(--tag "$image:$VERSION")
+          if [[ "$UPDATE_LATEST" == true ]]; then tags+=(--tag "$image:latest"); fi
+          docker buildx imagetools create "${tags[@]}" "$image:$VERSION-amd64" "$image:$VERSION-arm64"
+          docker buildx imagetools inspect "$image:$VERSION" >> "$GITHUB_STEP_SUMMARY"
