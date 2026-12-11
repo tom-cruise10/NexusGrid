@@ -109,3 +109,12 @@ jobs:
           docker push "$IMAGE"
           digest=$(docker image inspect "$IMAGE" --format '{{index .RepoDigests 0}}')
           printf 'Published `%s`\n\nDigest `%s`\n' "$IMAGE" "$digest" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update the Stable latest tag
+        if: (inputs.channel == 'Stable' || github.event_name == 'schedule') && !inputs.version
+        env:
+          IMAGE: ${{ steps.release.outputs.image }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --prefer-index=false --tag "${IMAGE%:*}:latest" "$IMAGE"
+          printf 'Published Stable alias `%s`\n' "${IMAGE%:*}:latest" >> "$GITHUB_STEP_SUMMARY"
