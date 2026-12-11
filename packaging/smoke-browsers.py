@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 import time
+from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -11,12 +12,15 @@ image = sys.argv[1]
 def request(url, host, method="GET", payload=None, *, envelope=False):
     body = json.dumps(payload).encode() if payload is not None else None
     req = Request(url, data=body, method=method, headers={"Content-Type": "application/json", "Host": host})
-    with urlopen(req, timeout=20) as reply:
-        result = json.load(reply)
-        value = result["value"]
-        if result.get("status", 0) != 0 or (isinstance(value, dict) and "error" in value):
-            raise RuntimeError(f"{method} {url} failed: {result}")
-        return result if envelope else value
+    try:
+        with urlopen(req, timeout=20) as reply:
+            result = json.load(reply)
+    except HTTPError as error:
+        raise RuntimeError(f"{method} {url} failed: {error.read().decode(errors='replace')}") from error
+    value = result["value"]
+    if result.get("status", 0) != 0 or (isinstance(value, dict) and "error" in value):
+        raise RuntimeError(f"{method} {url} failed: {result}")
+    return result if envelope else value
 
 for engine, name in (("chrome", "chrome"), ("firefox", "firefox"), ("edge", "MicrosoftEdge"), ("opera", "opera")):
     result = subprocess.run(["docker", "run", "--rm", "-d", "--cap-add", "SYS_ADMIN", "--shm-size", "256m",
@@ -34,7 +38,7 @@ for engine, name in (("chrome", "chrome"), ("firefox", "firefox"), ("edge", "Mic
             try:
                 if request(base + "/status", host)["ready"]:
                     break
-            except OSError:
+            except (OSError, RuntimeError):
                 pass
             time.sleep(1)
         else:
