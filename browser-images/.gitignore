@@ -1,0 +1,12 @@
+*.iml
+.idea
+*.deb
+*.bak
+images
+pkged.go
+
+.DS_Store
+
+selenium/barrier/barrier
+
+/nexus-chrome/.downloads/

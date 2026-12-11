@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+chrome=/opt/chrome-linux64/chrome
+if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  for arg in "$@"; do
+    case "$arg" in
+      --headless|--headless=*) exec "$chrome" "$@" ;;
+    esac
+  done
+  set -- --headless=new "$@"
+fi
+exec "$chrome" "$@"

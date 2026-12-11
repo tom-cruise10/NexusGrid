@@ -1,0 +1,10 @@
+/packaging/browser-inputs/
+/browser-images/nexus-chrome/.downloads/
+**/__pycache__/
+**/node_modules/
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.db
+**/*.sqlite

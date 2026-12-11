@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+if [ "${ENABLE_VNC:-false}" = true ] || [ "${NEXUS_FORCE_DISPLAY:-false}" = true ]; then
+  export DISPLAY=:99
+  XAUTHORITY="$(mktemp)"
+  export XAUTHORITY
+  xauth add "$DISPLAY" . "$(mcookie)"
+  Xvfb "$DISPLAY" -screen 0 "${SCREEN_RESOLUTION:-1920x1080x24}" -nolisten tcp -auth "$XAUTHORITY" &
+  display_pid=$!
+  attempts=0
+  until [ -S /tmp/.X11-unix/X99 ]; do
+    kill -0 "$display_pid"
+    attempts=$((attempts + 1))
+    if [ "$attempts" -ge 50 ]; then
+      echo "Chrome display failed to start" >&2
+      exit 1
+    fi
+    sleep 0.1
+  done
+  fluxbox -display "$DISPLAY" &
+  attempts=0
+  until wmctrl -m >/dev/null 2>&1; do
+    attempts=$((attempts + 1))
+    if [ "$attempts" -ge 50 ]; then
+      echo "Chrome window manager failed to start" >&2
+      exit 1
+    fi
+    sleep 0.1
+  done
+  if [ "${ENABLE_VNC:-false}" = true ]; then
+    /usr/local/bin/xseld &
+    x11vnc -display "$DISPLAY" -passwd selenoid -shared -forever -rfbport 5900 &
+  fi
+fi
+if [ "$#" -eq 0 ]; then
+  set -- /opt/chromedriver-linux64/chromedriver --port=4444 --allowed-ips=
+fi
+/usr/local/bin/devtools &
+exec "$@"

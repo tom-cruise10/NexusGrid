@@ -1,0 +1,16 @@
+name-template: $NEXT_PATCH_VERSION
+tag-template: $NEXT_PATCH_VERSION
+template: |
+  ## What’s Changed
+
+  $CHANGES
+
+categories:
+  - title: 🚀 New Features
+    label: new-feature
+  - title: 🐛 Bug Fixes
+    label: bug
+  - title: 📖 Documentation
+    label: docs
+  - title: 📦 Dependency updates
+    label: dependencies

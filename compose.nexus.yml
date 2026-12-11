@@ -1,0 +1,69 @@
+services:
+  grid:
+    build:
+      context: ./grid
+      dockerfile: Dockerfile.nexus
+    image: nexus-grid/server:local
+    command:
+      - -listen
+      - :4444
+      - -conf
+      - /etc/nexus-grid/browsers.json
+      - -grid-instance
+      - ${NEXUS_GRID_INSTANCE:-nexus-grid}
+      - -config-reload-interval
+      - 2s
+      - -container-network
+      - ${NEXUS_GRID_NETWORK:-nexus-grid}
+      - -disable-privileged
+      - -limit-file
+      - /etc/nexus-grid/limit.json
+      - -limit
+      - ${NEXUS_GRID_LIMIT:-5}
+      - -timeout
+      - ${NEXUS_GRID_SESSION_TIMEOUT:-60s}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${NEXUS_GRID_CONFIG_DIR:?Set the directory containing browsers.json}:/etc/nexus-grid:ro
+    networks:
+      - grid
+  ui:
+    build:
+      context: ./ui
+      dockerfile: Dockerfile.nexus
+    image: nexus-grid/ui:local
+    ports:
+      - 127.0.0.1:${NEXUS_GRID_UI_PORT:-18080}:8080
+    command:
+      - -selenoid-uri
+      - http://grid:4444
+      - -login-origin
+      - ${NEXUS_GRID_ORIGIN:?Set the public HTTPS origin}
+      - -login-db
+      - /var/lib/nexus-grid/accounts.db
+      - -login-admin
+      - ${NEXUS_GRID_ADMIN_USER:-admin}
+      - -login-admin-password-file
+      - /run/secrets/grid_admin_password
+      - -login-signup=${NEXUS_GRID_SIGNUP:-true}
+      - -admin-limit-file
+      - /etc/nexus-grid/limit.json
+      - -admin-browser-config
+      - /etc/nexus-grid/browsers.json
+    volumes:
+      - accounts:/var/lib/nexus-grid
+      - ${NEXUS_GRID_CONFIG_DIR:?Set the directory containing browsers.json}:/etc/nexus-grid
+    secrets:
+      - grid_admin_password
+    depends_on:
+      - grid
+    networks:
+      - grid
+volumes:
+  accounts:
+networks:
+  grid:
+    name: ${NEXUS_GRID_NETWORK:-nexus-grid}
+secrets:
+  grid_admin_password:
+    file: ${NEXUS_GRID_ADMIN_PASSWORD_FILE:?Set the file containing the bootstrap admin password}

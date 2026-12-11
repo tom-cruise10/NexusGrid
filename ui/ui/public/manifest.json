@@ -1,0 +1,16 @@
+{
+    "short_name": "Nexus Grid",
+    "name": "Nexus Grid",
+    "description": "Browser Automation Engine",
+    "icons": [
+        {
+            "src": "nexus-grid.svg",
+            "sizes": "any",
+            "type": "image/svg+xml"
+        }
+    ],
+    "start_url": ".",
+    "display": "standalone",
+    "theme_color": "#000000",
+    "background_color": "#ffffff"
+}

@@ -1,0 +1,10 @@
+FROM grid AS core
+FROM ui AS dashboard
+FROM alpine:3
+RUN apk add --no-cache bash ca-certificates tzdata mailcap
+COPY --from=core /usr/bin/nexus-grid-core /usr/bin/nexus-grid-core
+COPY --from=dashboard /nexus-grid-ui /usr/bin/nexus-grid-ui
+COPY --chmod=0755 packaging/grid-entrypoint.sh /usr/bin/nexus-grid
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -q -O /dev/null http://127.0.0.1:8080/ping && wget -q -O /dev/null http://127.0.0.1:4444/ping
+ENTRYPOINT ["/usr/bin/nexus-grid"]

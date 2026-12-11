@@ -1,0 +1,48 @@
+== Contributing & Development
+
+1) Ensure you have https://github.com/yarnpkg/yarn[yarn] and https://github.com/rakyll/statik[statik] installed.
+
+2) Generate static resources:
+
+[source,bash]
+----
+$ yarn --cwd ui install
+$ yarn --cwd ui build
+$ go generate github.com/aerokube/selenoid-ui
+----
+
+3) Build (requires Golang 1.11 and above):
+
+[source,bash]
+----
+$ go build
+----
+
+4) To build Docker container type:
+
+[source,bash]
+----
+$ GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build
+$ docker build -t selenoid-ui:latest .
+----
+
+5) To run local development with hot reloads:
+[source,bash]
+----
+$ ./selenoid-ui -allowed-origin="*"
+$ yarn --cwd ui start
+----
+NOTE: For some reason development server can't proxy SSE properly and thus realtime updates can get stuck.
+As a workaround you can temporarily change the path in the `Viewport` container from `/events` to `http://localhost:8080/events`.
+
+
+=== Documentation
+
+Locally can be generated with:
+
+[source,bash]
+----
+$ docker run --rm -v `pwd`/docs/:/documents/      \
+    asciidoctor/docker-asciidoctor                \
+    asciidoctor -D /documents/output/ index.adoc
+----
