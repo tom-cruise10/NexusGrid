@@ -13,7 +13,10 @@ def request(url, host, method="GET", payload=None, *, envelope=False):
     req = Request(url, data=body, method=method, headers={"Content-Type": "application/json", "Host": host})
     with urlopen(req, timeout=20) as reply:
         result = json.load(reply)
-        return result if envelope else result["value"]
+        value = result["value"]
+        if result.get("status", 0) != 0 or (isinstance(value, dict) and "error" in value):
+            raise RuntimeError(f"{method} {url} failed: {result}")
+        return result if envelope else value
 
 for engine, name in (("chrome", "chrome"), ("firefox", "firefox"), ("edge", "MicrosoftEdge"), ("opera", "opera")):
     result = subprocess.run(["docker", "run", "--rm", "-d", "--cap-add", "SYS_ADMIN", "--shm-size", "256m",
@@ -39,9 +42,8 @@ for engine, name in (("chrome", "chrome"), ("firefox", "firefox"), ("edge", "Mic
         capabilities = {"browserName": name}
         payload = {"capabilities": {"alwaysMatch": capabilities}}
         if engine == "opera":
-            payload["desiredCapabilities"] = {
-                "browserName": name, "operaOptions": {"binary": "/usr/bin/opera"},
-            }
+            capabilities["browserName"] = "chrome"
+            capabilities["goog:chromeOptions"] = {"binary": "/usr/bin/opera", "w3c": True}
         created = request(base + "/session", host, "POST", payload, envelope=True)
         value = created["value"]
         session_id = created.get("sessionId") or value.get("sessionId")
