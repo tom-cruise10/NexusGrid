@@ -30,3 +30,17 @@ Desktop selects AMD64 on Intel Macs and ARM64 on Apple Silicon.
 On ARM64, copy `browsers.arm64.example.json` to `browsers.json` in
 `NEXUS_GRID_CONFIG_DIR` for the native Chrome image. The four-browser
 `browsers:latest` bundle and its `browsers.example.json` catalog target AMD64.
+
+### Opera with Selenium 4
+
+Use the following `alwaysMatch` capabilities for an Opera session. Grid uses
+`selenoid:options.browserName` to select the Opera catalog entry and forwards
+the Chrome-compatible capabilities that OperaDriver expects.
+
+```json
+{
+  "browserName": "chrome",
+  "goog:chromeOptions": {"binary": "/usr/bin/opera", "w3c": true},
+  "selenoid:options": {"browserName": "opera"}
+}
+```
