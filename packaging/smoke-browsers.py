@@ -7,11 +7,12 @@ from urllib.request import Request, urlopen
 
 image = sys.argv[1]
 
-def request(url, host, method="GET", payload=None):
+def request(url, host, method="GET", payload=None, *, envelope=False):
     body = json.dumps(payload).encode() if payload is not None else None
     req = Request(url, data=body, method=method, headers={"Content-Type": "application/json", "Host": host})
     with urlopen(req, timeout=20) as reply:
-        return json.load(reply)["value"]
+        result = json.load(reply)
+        return result if envelope else result["value"]
 
 for engine, name in (("chrome", "chrome"), ("firefox", "firefox"), ("edge", "MicrosoftEdge"), ("opera", "opera")):
     result = subprocess.run(["docker", "run", "--rm", "-d", "--cap-add", "SYS_ADMIN", "--shm-size", "256m",
@@ -34,13 +35,30 @@ for engine, name in (("chrome", "chrome"), ("firefox", "firefox"), ("edge", "Mic
             time.sleep(1)
         else:
             raise RuntimeError(f"{engine} driver did not become ready")
-        created = request(base + "/session", host, "POST", {"capabilities": {"alwaysMatch": {"browserName": name}}})
-        session = base + "/session/" + created["sessionId"]
+        capabilities = {"browserName": name}
+        payload = {"capabilities": {"alwaysMatch": capabilities}}
+        if engine == "opera":
+            payload["desiredCapabilities"] = {
+                "browserName": name, "operaOptions": {"binary": "/usr/bin/opera"},
+            }
+        created = request(base + "/session", host, "POST", payload, envelope=True)
+        value = created["value"]
+        if created.get("sessionId"):
+            session_id = created["sessionId"]
+            actual = value
+        else:
+            session_id = value.get("sessionId")
+            actual = value.get("capabilities")
+        if not session_id or not actual:
+            raise RuntimeError(f"{engine} session creation failed: {created}")
+        session = base + "/session/" + session_id
         try:
-            assert created["capabilities"]["browserName"].lower() == name.lower()
+            assert actual["browserName"].lower() == name.lower()
             request(session + "/url", host, "POST", {"url": "data:text/html,<title>Nexus bundle smoke test</title>"})
             assert request(session + "/title", host) == "Nexus bundle smoke test"
-            print(f"{engine}: {created['capabilities']['browserVersion']} passed", flush=True)
+            version = actual.get("browserVersion", actual.get("version"))
+            assert version
+            print(f"{engine}: {version} passed", flush=True)
         finally:
             request(session, host, "DELETE")
     except Exception:
