@@ -8,3 +8,5 @@
 **/*.key
 **/*.db
 **/*.sqlite
+
+/secrets/

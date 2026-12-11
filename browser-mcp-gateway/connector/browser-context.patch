@@ -1,0 +1,31 @@
+--- a/lib/browserContextFactory.js
++++ b/lib/browserContextFactory.js
+@@ -22,7 +22,9 @@
+ import { logUnhandledError, testDebug } from './log.js';
+ import { createHash } from './utils.js';
+ import { outputFile } from './config.js';
+-export function contextFactory(config) {
++export function contextFactory(config, attachedBrowser) {
++    if (attachedBrowser)
++        return new CdpContextFactory(config, attachedBrowser);
+     if (config.browser.remoteEndpoint)
+         return new RemoteContextFactory(config);
+     if (config.browser.cdpEndpoint)
+@@ -104,10 +106,16 @@
+     }
+ }
+ class CdpContextFactory extends BaseContextFactory {
+-    constructor(config) {
++    constructor(config, attachedBrowser) {
+         super('cdp', 'Connect to a browser over CDP', config);
++        this.attachedBrowser = attachedBrowser;
+     }
+     async _doObtainBrowser() {
++        if (this.attachedBrowser) {
++            if (!this.attachedBrowser.isConnected())
++                throw new Error('The attached browser disconnected. Create a fresh grid session and connect again.');
++            return this.attachedBrowser;
++        }
+         return playwright.chromium.connectOverCDP(this.config.browser.cdpEndpoint);
+     }
+     async _doCreateContext(browser) {

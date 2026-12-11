@@ -1,0 +1,73 @@
+--- a/lib/tools/cdp.js
++++ b/lib/tools/cdp.js
+@@ -31,18 +31,18 @@
+         type: 'destructive',
+     },
+     handle: async (context, params, response) => {
++        let browser;
++        let cdpEndpoint = params.endpoint;
+         try {
+-            // Ensure endpoint format - don't modify if it already has a valid scheme
+-            let cdpEndpoint = params.endpoint;
+             if (!cdpEndpoint.startsWith('ws://') &&
+                 !cdpEndpoint.startsWith('wss://') &&
+                 !cdpEndpoint.startsWith('http://') &&
+                 !cdpEndpoint.startsWith('https://')) {
+                 cdpEndpoint = `ws://${cdpEndpoint}`;
+             }
+-            response.addResult(`Connecting to CDP endpoint: ${cdpEndpoint}`);
++            response.addResult("Connecting to the remote Chrome session");
+             // Connect to the browser via CDP
+-            const browser = await playwright.chromium.connectOverCDP(cdpEndpoint, {
++            browser = await playwright.chromium.connectOverCDP(cdpEndpoint, {
+                 timeout: params.timeout,
+             });
+             // Get browser info
+@@ -54,11 +54,9 @@
+             // Update the context configuration to use this CDP connection
+             context.config.browser.cdpEndpoint = cdpEndpoint;
+             // Switch to CDP mode by updating the browser context factory
+-            const newContextFactory = contextFactory(context.config);
++            const newContextFactory = contextFactory(context.config, browser);
+             await context.updateBrowserContextFactory(newContextFactory);
+-            response.addCode(`// Browser connected via CDP
+-const browser = await playwright.chromium.connectOverCDP('${cdpEndpoint}');
+-console.log('Connected to:', browser.version());`);
++            await context.ensureTab();
+             // List available pages/tabs
+             if (contexts.length > 0) {
+                 const pages = contexts[0].pages();
+@@ -75,15 +73,11 @@
+             }
+         }
+         catch (error) {
+-            const errorMessage = error instanceof Error ? error.message : String(error);
+-            response.addError(`Failed to connect to CDP endpoint: ${errorMessage}`);
+-            if (errorMessage.includes('ECONNREFUSED')) {
+-                response.addResult(`\n💡 Troubleshooting tips:`);
+-                response.addResult(`1. Make sure Chrome/Chromium is running with --remote-debugging-port=9222`);
+-                response.addResult(`2. Start Chrome with: chrome --remote-debugging-port=9222 --remote-debugging-address=0.0.0.0`);
+-                response.addResult(`3. Check if the endpoint is accessible: curl ${params.endpoint}/json/version`);
+-            }
+-            throw error;
++            await browser?.close().catch(() => {});
++            const message = (error instanceof Error ? error.message : String(error))
++                .replaceAll(cdpEndpoint, "the CDP endpoint")
++                .replace(/([?&]nexus_cdp_ticket=)[^\s&]+/g, "$1[redacted]");
++            throw new Error(`Failed to connect to CDP endpoint: ${message}`);
+         }
+     },
+ });
+@@ -155,10 +149,9 @@
+             response.addResult('ℹ️ No active CDP connection to disconnect from');
+             return;
+         }
+-        const previousEndpoint = context.config.browser.cdpEndpoint;
+-        // Clear the CDP endpoint
+         context.config.browser.cdpEndpoint = undefined;
+-        response.addResult(`✅ Disconnected from CDP endpoint: ${previousEndpoint}`);
++        await context.updateBrowserContextFactory(contextFactory(context.config));
++        response.addResult('Disconnected from the remote Chrome session');
+         response.addResult('Browser will now use normal launch mode for new connections');
+     },
+ });

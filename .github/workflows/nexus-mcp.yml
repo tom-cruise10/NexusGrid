@@ -1,0 +1,71 @@
+name: Publish Nexus Grid MCP images
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - browser-mcp-gateway/**
+      - .github/workflows/nexus-mcp.yml
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: nexus-mcp-publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref_name == github.event.repository.default_branch
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      ARCH: ${{ matrix.arch }}
+      REPOSITORY: ${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_ACTOR: ${{ github.actor }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, test, and push both images
+        run: |
+          set -euo pipefail
+          registry=ghcr.io/${REPOSITORY,,}
+          gateway="$registry/browser-mcp-gateway:$GITHUB_SHA-$ARCH"
+          connector="$registry/browser-mcp-connector:$GITHUB_SHA-$ARCH"
+          docker build -t "$gateway" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$REPOSITORY" browser-mcp-gateway
+          docker build -t "$connector" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$REPOSITORY" browser-mcp-gateway/connector
+          docker run --rm -v "$PWD/browser-mcp-gateway:/tests:ro" --entrypoint node "$gateway" --test /tests/server.test.mjs
+          bash browser-mcp-gateway/connector/smoke.sh "$connector"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+          docker push "$gateway"
+          docker push "$connector"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      REPOSITORY: ${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_ACTOR: ${{ github.actor }}
+    steps:
+      - name: Publish multi-platform manifests
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+          for component in browser-mcp-gateway browser-mcp-connector; do
+            image="ghcr.io/${REPOSITORY,,}/$component"
+            docker buildx imagetools create --tag "$image:latest" --tag "$image:$GITHUB_SHA" \
+              "$image:$GITHUB_SHA-amd64" "$image:$GITHUB_SHA-arm64"
+            docker buildx imagetools inspect "$image:latest" >> "$GITHUB_STEP_SUMMARY"
+          done

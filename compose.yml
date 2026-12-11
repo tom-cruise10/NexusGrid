@@ -1,0 +1,54 @@
+name: nexus-grid
+services:
+  nexus:
+    image: ${NEXUS_GRID_IMAGE:-ghcr.io/tom-cruise10/nexusgrid/grid:latest}
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 6m
+    ports:
+      - "127.0.0.1:${NEXUS_GRID_UI_PORT:-18080}:8080"
+    environment:
+      NEXUS_GRID_ORIGIN: ${NEXUS_GRID_ORIGIN:?Set the public HTTPS origin}
+      NEXUS_GRID_NETWORK: ${NEXUS_GRID_NETWORK:-nexus-grid-browsers}
+      NEXUS_GRID_INSTANCE: ${NEXUS_GRID_INSTANCE:-nexus-grid}
+      NEXUS_GRID_LIMIT: ${NEXUS_GRID_LIMIT:-5}
+      NEXUS_GRID_ADMIN_USER: ${NEXUS_GRID_ADMIN_USER:-admin}
+      NEXUS_GRID_SIGNUP: ${NEXUS_GRID_SIGNUP:-false}
+      NEXUS_GRID_BROWSER_MCP_URI: http://browser-mcp-gateway:8933
+      OVERRIDE_VIDEO_OUTPUT_DIR: ${NEXUS_GRID_VIDEO_DIR:?Set the absolute host video directory}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${NEXUS_GRID_CONFIG_DIR:-./deployment}:/etc/nexus-grid
+      - accounts:/var/lib/nexus-grid
+      - ${NEXUS_GRID_VIDEO_DIR}:/var/lib/nexus-grid/video
+    secrets:
+      - grid_admin_password
+    networks: [browsers, mcp]
+
+  browser-mcp-gateway:
+    image: ${NEXUS_GRID_MCP_IMAGE:-ghcr.io/tom-cruise10/nexusgrid/browser-mcp-gateway:latest}
+    init: true
+    restart: unless-stopped
+    environment:
+      GRID_URL: http://nexus:8080
+      BROWSER_CONNECTOR_URL: http://browser-mcp-connector:8932/mcp
+      BROWSER_VERSION: ${NEXUS_GRID_MCP_CHROME_VERSION:-bundle}
+    networks: [mcp]
+
+  browser-mcp-connector:
+    image: ${NEXUS_GRID_CONNECTOR_IMAGE:-ghcr.io/tom-cruise10/nexusgrid/browser-mcp-connector:latest}
+    init: true
+    restart: unless-stopped
+    networks: [mcp, connector-egress]
+
+volumes:
+  accounts:
+networks:
+  browsers:
+    name: ${NEXUS_GRID_NETWORK:-nexus-grid-browsers}
+  mcp:
+    internal: true
+  connector-egress:
+secrets:
+  grid_admin_password:
+    file: ${NEXUS_GRID_ADMIN_PASSWORD_FILE:?Set the path to the bootstrap password file}

@@ -1,0 +1,8 @@
+{
+  "name": "nexus-grid-browser-connector",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@ejazullah/browser-mcp": "0.0.68"
+  }
+}

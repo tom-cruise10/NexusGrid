@@ -1,0 +1,5 @@
+{
+  "chrome": {"default": "bundle", "versions": {"bundle": {"image": "ghcr.io/tom-cruise10/nexusgrid/browsers:latest", "port": "4444", "path": "/", "env": ["NEXUS_BROWSER=chrome"]}}},
+  "firefox": {"default": "bundle", "versions": {"bundle": {"image": "ghcr.io/tom-cruise10/nexusgrid/browsers:latest", "port": "4444", "path": "/", "env": ["NEXUS_BROWSER=firefox"]}}},
+  "MicrosoftEdge": {"default": "bundle", "versions": {"bundle": {"image": "ghcr.io/tom-cruise10/nexusgrid/browsers:latest", "port": "4444", "path": "/", "env": ["NEXUS_BROWSER=edge"]}}}
+}
