@@ -19,6 +19,26 @@ Set `NEXUS_GRID_ORIGIN` in `.env` to your real HTTPS origin, such as `https://gr
 
 Configure your HTTPS reverse proxy to forward requests to `http://127.0.0.1:18080`. Forward WebSocket upgrades for CDP and VNC. Disable proxy buffering for `/mcp` so MCP responses can stream.
 
+For Nginx, add the map under `http` and the location inside your existing HTTPS `server` block:
+
+```nginx
+map $http_upgrade $nexus_connection {
+    default upgrade;
+    '' close;
+}
+
+location / {
+    proxy_pass http://127.0.0.1:18080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $nexus_connection;
+    proxy_buffering off;
+    proxy_read_timeout 3600s;
+}
+```
+
 ## Pull and start
 
 On Linux AMD64, the included catalog uses the Chrome, Firefox, and Edge bundle:
